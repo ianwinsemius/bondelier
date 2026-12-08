@@ -1,0 +1,53 @@
+name: Update data & deploy
+
+on:
+  schedule:
+    # Treasury publishes the daily curves after ~3:30pm ET; NY Fed rates post ~8am ET next day.
+    - cron: "30 22 * * 1-5"   # ~5:30pm ET, weekdays
+    - cron: "15 12 * * 2-6"   # ~7:15am ET, picks up NY Fed EFFR/SOFR and Fed Board updates
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch latest data
+        if: github.event_name != 'push'
+        run: python3 scripts/update_data.py
+      - name: Commit data if changed
+        if: github.event_name != 'push'
+        run: |
+          if [[ -n "$(git status --porcelain data)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data
+            git commit -m "data: refresh $(date -u +%Y-%m-%d)"
+            git push
+          else
+            echo "No data changes."
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bondelier — US Treasury yield curve, simplified</title>
+  <meta name="description" content="Clean, fast visualisation of the US Treasury yield curve: 2s10s spread history, any-tenor comparisons, curve playback and key bond-market indicators. Updated daily.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 24 C10 22 14 12 29 8' stroke='%23257de0' stroke-width='4' fill='none' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="assets/style.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem('bondelier-theme');
+      if (t) document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M3 24 C10 22 14 12 29 8" stroke="var(--series-1)" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+        <div>
+          <h1>Bondelier</h1>
+          <p class="tagline">The US Treasury yield curve, without the clutter</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span id="asof" class="muted">Loading…</span>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- KPI tiles -->
+    <section class="kpis" id="kpis" aria-label="Headline metrics"></section>
+
+    <!-- History -->
+    <section class="card" id="history">
+      <div class="card-head">
+        <div>
+          <h2>Rates &amp; spreads over time</h2>
+          <p class="muted small">Add any Treasury yield, or any spread between two tenors. Drag the slider below the chart to zoom.</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="seg" id="range-buttons" role="group" aria-label="Time range"></div>
+        <label class="check"><input type="checkbox" id="show-rec" checked> Recessions</label>
+      </div>
+
+      <div class="toolbar">
+        <div class="chips" id="series-chips" aria-label="Plotted series"></div>
+        <form class="adder" id="series-adder">
+          <select id="add-kind" aria-label="Series type">
+            <option value="spread">Spread</option>
+            <option value="yield">Yield</option>
+          </select>
+          <select id="add-a" aria-label="Tenor"></select>
+          <span id="add-minus" class="muted">minus</span>
+          <select id="add-b" aria-label="Minus tenor"></select>
+          <button type="submit" class="btn">Add</button>
+          <select id="presets" aria-label="Presets">
+            <option value="">Presets…</option>
+            <option value="10Y-2Y">2s10s (10Y − 2Y)</option>
+            <option value="10Y-3M">3m10y (10Y − 3M)</option>
+            <option value="30Y-5Y">5s30s (30Y − 5Y)</option>
+            <option value="2Y-3M">3m2y (2Y − 3M)</option>
+            <option value="3M,2Y,10Y,30Y">Key yields: 3M · 2Y · 10Y · 30Y</option>
+            <option value="10Y-2Y,10Y-3M">2s10s vs 3m10y</option>
+          </select>
+        </form>
+      </div>
+
+      <div id="history-chart" class="chart chart-lg" role="img" aria-label="Line chart of selected Treasury yields and spreads over time"></div>
+      <p class="muted small" id="history-note"></p>
+    </section>
+
+    <!-- Yield curve -->
+    <section class="card" id="curve">
+      <div class="card-head">
+        <div>
+          <h2>Yield curve</h2>
+          <p class="muted small">Pick a date to see the full 1-month to 30-year curve, compare against earlier curves, or play a period back day by day.</p>
+        </div>
+        <div class="seg" id="axis-mode" role="group" aria-label="Maturity axis spacing">
+          <button type="button" data-mode="even" class="on">Even</button>
+          <button type="button" data-mode="log">Log</button>
+          <button type="button" data-mode="linear">Linear</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <label class="field">Date <input type="date" id="curve-date"></label>
+        <div class="compare-opts" aria-label="Compare with">
+          <span class="muted small">Compare:</span>
+          <label class="check"><input type="checkbox" data-cmp="1W"> 1 week</label>
+          <label class="check"><input type="checkbox" data-cmp="1M" checked> 1 month</label>
+          <label class="check"><input type="checkbox" data-cmp="1Y" checked> 1 year</label>
+          <label class="check"><input type="checkbox" id="cmp-custom-on"> <input type="date" id="cmp-custom" aria-label="Custom compare date"></label>
+        </div>
+      </div>
+
+      <div class="curve-layout">
+        <div>
+          <div id="curve-chart" class="chart chart-md" role="img" aria-label="Yield curve for the selected date"></div>
+          <div class="player">
+            <button type="button" class="btn btn-primary" id="play-btn" aria-label="Play">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path id="play-icon" fill="currentColor" d="M7 4v16l13-8z"/></svg>
+              <span id="play-label">Play</span>
+            </button>
+            <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Playback position">
+            <span id="frame-label" class="mono small muted"></span>
+          </div>
+          <div class="toolbar player-opts">
+            <label class="field">From <input type="date" id="play-from"></label>
+            <label class="field">To <input type="date" id="play-to"></label>
+            <label class="field">Step
+              <select id="play-step">
+                <option value="day">Daily</option>
+                <option value="week">Weekly</option>
+                <option value="month">Monthly</option>
+              </select>
+            </label>
+            <label class="field">Speed
+              <select id="play-speed">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="play-trail" checked> Trail</label>
+            <select id="play-presets" aria-label="Playback presets">
+              <option value="">Quick periods…</option>
+              <option value="lastmonth">Last calendar month</option>
+              <option value="3m">Last 3 months (daily)</option>
+              <option value="1y">Last year (weekly)</option>
+              <option value="5y">Last 5 years (monthly)</option>
+              <option value="2022">2022 hiking cycle (weekly)</option>
+              <option value="2007">2007–09 financial crisis (weekly)</option>
+            </select>
+          </div>
+        </div>
+        <div class="changes">
+          <h3>Changes <span class="muted small" id="changes-date"></span></h3>
+          <div class="table-scroll">
+            <table id="changes-table" class="num-table"></table>
+          </div>
+          <p class="muted small">Basis points. <span class="legend-swatch up"></span> yield up (prices down) · <span class="legend-swatch down"></span> yield down</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Indicators -->
+    <section class="card" id="indicators">
+      <div class="card-head">
+        <div>
+          <h2>Other bond-market indicators</h2>
+          <p class="muted small">Policy rates, real yields, market-implied inflation and the term premium. Time range follows the chart above.</p>
+        </div>
+      </div>
+      <div class="ind-grid" id="ind-grid"></div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer muted small">
+    <p>
+      Data: U.S. Treasury <a href="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve">Daily Par Yield Curve</a> and
+      <a href="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve">Par Real Yield Curve</a> rates (breakevens computed from these);
+      EFFR and SOFR from the <a href="https://www.newyorkfed.org/markets/reference-rates">Federal Reserve Bank of New York</a>
+      (© Federal Reserve Bank of New York; EFFR and SOFR are subject to the <a href="https://www.newyorkfed.org/privacy/termsofuse">Terms of Use</a> posted at newyorkfed.org);
+      10Y term premium from the <a href="https://www.federalreserve.gov/data/three-factor-nominal-term-structure-model.htm">Federal Reserve Board</a> (Kim &amp; Wright, 2005);
+      recession dates from the <a href="https://www.nber.org/research/business-cycle-dating">NBER</a>.
+      Refreshed automatically every weekday. Not investment advice.
+    </p>
+    <p id="data-updated"></p>
+  </footer>
+</body>
+</html>
